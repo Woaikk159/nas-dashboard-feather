@@ -1,0 +1,17 @@
+[Unit]
+Description=fnOS live framebuffer dashboard on tty1
+After=dev-fb0.device local-fs.target systemd-udevd.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -u /opt/nas-dashboard/dashboard.py
+ExecStopPost=/usr/bin/python3 /opt/nas-dashboard/reset_tty.py
+Restart=always
+RestartSec=3
+CPUWeight=300
+Nice=-2
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

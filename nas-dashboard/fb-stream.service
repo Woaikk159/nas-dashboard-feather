@@ -1,0 +1,17 @@
+[Unit]
+Description=fnOS framebuffer live MJPEG stream (read-only /dev/fb0)
+After=network-online.target nas-dashboard.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -u /opt/nas-dashboard/fb_stream.py --port 8090 --fps 12 --width 1280 --quality 72
+Restart=always
+RestartSec=2
+Nice=8
+CPUWeight=60
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
