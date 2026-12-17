@@ -287,6 +287,93 @@ static double read_cpu_temp_c(FmTelemetry *t)
 }
 
 /* ------------------------------------------------------------------------- */
+/* CPU fan RPM from Nuvoton NCT6796D Super-I/O (via CPUID HWMonitor driver)   */
+/* ------------------------------------------------------------------------- */
+typedef struct { DWORD port; DWORD val; } Cpio;
+static HANDLE g_cpuz = INVALID_HANDLE_VALUE;
+static WORD g_fan_base = 0;
+static BOOL g_fan_ok = FALSE;
+
+static BOOL cz_outb(WORD port, BYTE val)
+{
+    Cpio in = { port, val };
+    DWORD out[2] = {0, 0}, got = 0;
+    return DeviceIoControl(g_cpuz, 0x9c4024c0u, &in, 8, out, 8, &got, NULL) && got >= 8;
+}
+static int cz_inb(WORD port)
+{
+    Cpio in = { port, 0 };
+    DWORD out[2] = {0, 0}, got = 0;
+    if (!DeviceIoControl(g_cpuz, 0x9c402480u, &in, 8, out, 8, &got, NULL)) return -1;
+    return (int)(out[0] & 0xFF);
+}
+static int cz_sio_read(WORD base, BYTE reg) { cz_outb(base, reg); return cz_inb((WORD)(base + 1)); }
+
+static HANDLE open_cpuz_device(void)
+{
+    return CreateFileW(L"\\\\.\\CPUZ166", GENERIC_READ | GENERIC_WRITE,
+                       FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING,
+                       FILE_ATTRIBUTE_NORMAL, NULL);
+}
+static void cpuz_service(BOOL restart)
+{
+    SC_HANDLE scm = OpenSCManagerW(NULL, NULL, SC_MANAGER_CONNECT);
+    if (!scm) return;
+    SC_HANDLE svc = OpenServiceW(scm, L"cpuz166", SERVICE_START | SERVICE_STOP | SERVICE_QUERY_STATUS);
+    if (svc) {
+        SERVICE_STATUS st;
+        if (restart) { ControlService(svc, SERVICE_CONTROL_STOP, &st); Sleep(400); }
+        StartServiceW(svc, 0, NULL);
+        Sleep(400);
+        CloseServiceHandle(svc);
+    }
+    CloseServiceHandle(scm);
+}
+/* Needs the CPUID HWMonitor driver (cpuz166), started on demand; the HWMonitor
+   GUI itself is not used. NCT6796D: chip ID 0xD42A (mask 0xFFF0 -> 0xD420),
+   HWM at SIO LDN 0x0B, I/O base+5, fan register 0x4C2 (= CPUFANIN). */
+static void init_cpu_fan(void)
+{
+    g_fan_ok = FALSE;
+    enable_privilege(L"SeSystemEnvironmentPrivilege");
+    enable_privilege(L"SeLoadDriverPrivilege");
+    g_cpuz = open_cpuz_device();
+    if (g_cpuz == INVALID_HANDLE_VALUE) { cpuz_service(FALSE); g_cpuz = open_cpuz_device(); }
+    if (g_cpuz == INVALID_HANDLE_VALUE) { cpuz_service(TRUE); g_cpuz = open_cpuz_device(); }
+    if (g_cpuz == INVALID_HANDLE_VALUE) return;
+
+    WORD sio = 0x2E;
+    cz_outb(sio, 0x87); cz_outb(sio, 0x87);   /* enter SuperIO config */
+    int id = (cz_sio_read(sio, 0x20) << 8) | cz_sio_read(sio, 0x21);
+    if ((id & 0xFFF0) != 0xD420) { cz_outb(sio, 0xAA); CloseHandle(g_cpuz); g_cpuz = INVALID_HANDLE_VALUE; return; }
+    cz_outb(sio, 0x07); cz_outb(sio + 1, 0x0B);   /* HWM logical device */
+    int lock = cz_sio_read(sio, 0x28);
+    if (lock & 0x10) { cz_outb(sio, 0x28); cz_outb(sio + 1, (BYTE)(lock & ~0x10)); }
+    int bh = cz_sio_read(sio, 0x60), bl = cz_sio_read(sio, 0x61);
+    WORD hbase = (WORD)((((bh << 8) | bl) & ~7) + 5);   /* NCT6775 IOREGION_OFFSET */
+    cz_outb(sio, 0xAA);
+    if (hbase < 0x100 || hbase > 0xFFF0) { CloseHandle(g_cpuz); g_cpuz = INVALID_HANDLE_VALUE; return; }
+    g_fan_base = hbase;
+    g_fan_ok = TRUE;
+}
+static int nct_read_byte(WORD base, WORD reg)
+{
+    cz_outb(base, 0x4E);                     /* NCT6775_REG_BANK */
+    cz_outb(base + 1, (BYTE)(reg >> 8));
+    cz_outb(base, (BYTE)(reg & 0xFF));
+    return cz_inb(base + 1);
+}
+static int read_cpu_fan_rpm(void)
+{
+    if (!g_fan_ok || g_cpuz == INVALID_HANDLE_VALUE) return -1;
+    int hi = nct_read_byte(g_fan_base, 0x4C2);   /* fan2 = CPUFANIN */
+    int lo = nct_read_byte(g_fan_base, 0x4C3);
+    if (hi < 0 || lo < 0) return -1;
+    int rpm = (hi << 8) | lo;
+    if (rpm == 0xFFFF) return -1;
+    return rpm;
+}
+/* ------------------------------------------------------------------------- */
 /* NVIDIA GPU telemetry via a hidden nvidia-smi query                         */
 /* ------------------------------------------------------------------------- */
 /* Non-blocking drain of whatever is currently buffered in the pipe. */
@@ -558,6 +645,7 @@ FmTelemetry *fm_telemetry_create(const wchar_t *target)
             }
         }
     }
+    init_cpu_fan();
     return t;
 }
 
@@ -567,6 +655,8 @@ void fm_telemetry_destroy(FmTelemetry *t)
     if (t->sock != INVALID_SOCKET) closesocket(t->sock);
     if (t->q) PdhCloseQuery(t->q);
     if (t->xtu_dev != INVALID_HANDLE_VALUE) CloseHandle(t->xtu_dev);
+    if (g_cpuz != INVALID_HANDLE_VALUE) { CloseHandle(g_cpuz); g_cpuz = INVALID_HANDLE_VALUE; }
+    g_fan_ok = FALSE;
     if (t->net_ok) WSACleanup();
     free(t);
 }
@@ -579,6 +669,7 @@ BOOL fm_telemetry_send(FmTelemetry *t, const FmSnapshot *s)
     read_pdh_extras(t, &pwr_pkg, &pwr_core, &board_c, &cpu_mhz);
     if (cpu_mhz <= 0.0) cpu_mhz = s->cpu_mhz;
     double cpu_temp = read_cpu_temp_c(t);
+    int cpu_fan_rpm = read_cpu_fan_rpm();
 
     NvData nv;
     ZeroMemory(&nv, sizeof(nv));
@@ -668,8 +759,8 @@ BOOL fm_telemetry_send(FmTelemetry *t, const FmSnapshot *s)
                   (double)s->volumes[i].total);
     }
     p = j_add(b, p, cap,
-              "],\"pwr_cpu\":%.2f,\"pwr_cpu_core\":%.2f,\"temp_board\":%.1f,\"cpu_temp\":%.1f,\"uptime\":%llu}",
-              pwr_pkg, pwr_core, board_c, cpu_temp, s->uptime_ms / 1000ULL);
+              "],\"pwr_cpu\":%.2f,\"pwr_cpu_core\":%.2f,\"temp_board\":%.1f,\"cpu_temp\":%.1f,\"cpu_fan_rpm\":%d,\"uptime\":%llu}",
+              pwr_pkg, pwr_core, board_c, cpu_temp, cpu_fan_rpm, s->uptime_ms / 1000ULL);
     b[p] = 0;
 
     int sent = sendto(t->sock, b, p, 0, (const struct sockaddr *)&t->addr, sizeof(t->addr));

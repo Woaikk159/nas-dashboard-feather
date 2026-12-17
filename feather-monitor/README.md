@@ -1,8 +1,8 @@
 # Feather — 极轻系统硬件监控
 
-一枚安静悬浮在 Windows 桌面的原生硬件状态小部件。单文件 **147 KB**，推送模式常驻内存约 **1–5 MB**，不用 Electron、不套浏览器。
+一枚安静悬浮在 Windows 桌面的原生硬件状态小部件。单文件 **149 KB**，推送模式常驻内存约 **1–5 MB**，不用 Electron、不套浏览器。
 
-同一程序还支持无窗口的 **`--push <NAS_IP>:8091`** 模式：每秒向 NAS 面板推送本机遥测，包括真实 CPU 频率、CPU 温度、CPU 功耗、GPU 温度/功耗和内存/网络/磁盘数据。
+同一程序还支持无窗口的 **`--push <NAS_IP>:8091`** 模式：每秒向 NAS 面板推送本机遥测，包括真实 CPU 频率、CPU 温度、CPU 功耗、CPU 风扇转速、GPU 温度/功耗和内存/网络/磁盘数据。
 
 ![Feather Monitor 预览](preview.png)
 
@@ -24,7 +24,7 @@
 
 | 项目 | 实测结果 |
 | --- | --- |
-| 可执行文件 | 147 KB（150,528 字节），单文件 |
+| 可执行文件 | 149 KB（152,576 字节），单文件 |
 | 运行工作集（--push，1 秒刷新） | 约 0.2–4 MB（每次推送后主动回收冷页，实测波动） |
 | 私有提交（--push） | 约 5–8 MB |
 | 收起到托盘 / `--minimized` | 工作集约 0.3–2.8 MB，**停止全部采样**；隐藏 6 秒内 CPU 增量 0 ms |
@@ -83,7 +83,7 @@ dist\FeatherMonitor.exe --push <NAS_IP>:8091
 
 最高权限只用于读取真实 CPU 温度所需的 Intel XTU 驱动接口；进程自身被设为 `BELOW_NORMAL_PRIORITY_CLASS`，不会抢占前台程序。NAS 端由 `../nas-dashboard/dashboard.py` 监听 UDP 8091，把本机数据画到左侧「Feather」面板。**旧的 HKCU Run\FeatherPush 值已移除**，避免下次登录重复启动。
 
-遥测包字段（约 800 B/包，位于 1500 B MTU 内）：`t="pc"`、`seq`、`host`、`uptime`；CPU：`cpu_name`、`cpu_total`、`cpu_cores`、`cpu_threads`、`cpu_mhz`、`threads[]`；GPU：`gpu_name`、`gpu_util`、`gpu_mem_used/gpu_mem_total`、`gpu_temp`、`gpu_power`、`gpu_clock`；内存：`mem_pct`、`mem_total`、`mem_used`、`mem_avail`；网络/磁盘：`net_name`、`net_down`、`net_up`、`disk_read`、`disk_write`、`disk_active`、`vols[]{l,label,used,total}`；功耗/温度：`pwr_cpu`、`pwr_cpu_core`、`temp_board`、`cpu_temp`。不可用的传感器发 `-1`（面板显示 `--`）。UDP 为明文、无鉴权，只适合可信局域网；不要把端口暴露到公网。
+遥测包字段（约 800 B/包，位于 1500 B MTU 内）：`t="pc"`、`seq`、`host`、`uptime`；CPU：`cpu_name`、`cpu_total`、`cpu_cores`、`cpu_threads`、`cpu_mhz`、`threads[]`；GPU：`gpu_name`、`gpu_util`、`gpu_mem_used/gpu_mem_total`、`gpu_temp`、`gpu_power`、`gpu_clock`；内存：`mem_pct`、`mem_total`、`mem_used`、`mem_avail`；网络/磁盘：`net_name`、`net_down`、`net_up`、`disk_read`、`disk_write`、`disk_active`、`vols[]{l,label,used,total}`；功耗/温度：`pwr_cpu`、`pwr_cpu_core`、`temp_board`、`cpu_temp`、`cpu_fan_rpm`。不可用的传感器发 `-1`（面板显示 `--`）。UDP 为明文、无鉴权，只适合可信局域网；不要把端口暴露到公网。
 
 `assets\snapshot-full.png` 与 `assets\snapshot-compact.png` 就是由 `--snapshot` 直接生成的。
 
@@ -105,6 +105,7 @@ dist\FeatherMonitor.exe --push <NAS_IP>:8091
 | 自身占用 | `GetProcessMemoryInfo` 工作集 + `GetProcessTimes`（按逻辑处理器数归一） |
 | CPU 封装/核心功耗（--push） | PDH `\Energy Meter(*)\Power`：`RAPL_Package0_PKG` → `pwr_cpu`、`RAPL_Package0_PP0` → `pwr_cpu_core`（mW→W） |
 | 实际 CPU 温度（--push） | 通过已安装的 Intel XTU 驱动 `\\.\iocbios2` 的 MSR 接口读 `0x1A2`（TjMax）与 `0x1B1`（package digital readout）；公式 `TjMax - ((raw>>16)&0x7F)`；需要提权并启用 `SeSystemEnvironmentPrivilege`。不可用时发 `-1`，面板显示 `--` |
+| CPU 风扇转速（--push） | 通过已安装的 CPUID HWMonitor 驱动服务 `cpuz166` 读 Nuvoton NCT6796D Super-I/O HWM：SIO ID `0xD42A`（NCT6796D），HWM 基址 = SIO `0x60/0x61` + 5；bank 4 的 `0x4C2/0x4C3` 为 CPUFANIN（直接 RPM）。只读，不需要运行 HWMonitor；服务/芯片不可用发 `-1` |
 | 主板/ACPI 温度（--push） | PDH `\Thermal Zone Information(*)\Temperature`（约 27.9°C；是 ACPI 区域温度，**不是 CPU 温度**） |
 | GPU 温度/功耗/频率（--push） | 隐藏调用 `nvidia-smi.exe --query-gpu=...`（约 60–100 ms/次，非阻塞读超时 1000 ms × 2 次；失败缓存最近成功值 15 秒）；取不到时退回 PDH/注册表，温度/频率/功耗显示 `--` |
 
@@ -112,7 +113,7 @@ dist\FeatherMonitor.exe --push <NAS_IP>:8091
 
 ## 为什么能这么轻
 
-- **纯 C + Win32 + GDI+**：直接编译为单个 147 KB 的 `FeatherMonitor.exe`，不引入 .NET、Qt、Electron 等运行时。
+- **纯 C + Win32 + GDI+**：直接编译为单个 149 KB 的 `FeatherMonitor.exe`，不引入 .NET、Qt、Electron 等运行时。
 - **不调用 NVML**：桌面模式的 GPU 利用率和专用显存用 Windows 自带的 PDH 计数器 + 注册表识别，内存保持个位数。`--push` 每秒隐藏调用一次 nvidia-smi 读 GPU 温度/功耗，用超时与最近成功值缓存兜底。
 - **无动画循环**：只在每次刷新定时器触发、鼠标悬停或切换模式时重绘；静态背景、卡片、文字全部预渲染并缓存，每帧只画动态元素。
 - **隐藏即休眠**：收起到托盘后停掉全部定时器，不做任何采样、重绘或轮询。
@@ -129,7 +130,7 @@ dist\FeatherMonitor.exe --push <NAS_IP>:8091
 ## 限制与说明
 
 - 仅支持 **Windows 10 / 11 64 位**。
-- 桌面小窗仍只显示占用类指标；温度/功耗只由 `--push` 模式采集并送往 NAS 面板。**CPU 温度依赖本机已安装的 Intel XTU 驱动（iocbios2.sys）且需要管理员令牌**；XTU 被卸载或驱动未加载时 `cpu_temp=-1`、面板显示 `--`。CPU 功耗依赖 Energy Meter RAPL（部分 CPU/虚拟机不支持）。本工具不是 XTU 安装器，也未安装新的内核驱动。`--push` 每包约 800 字节、无 ACK/重传；NAS 接收端超过 5 秒未收包会把整块 Feather 面板切成「设备已丢失连接」，重连后自动恢复。
+- 桌面小窗仍只显示占用类指标；温度/功耗/风扇只由 `--push` 模式采集并送往 NAS 面板。**CPU 温度依赖本机已安装的 Intel XTU 驱动（iocbios2.sys）且需要管理员令牌**；XTU 被卸载或驱动未加载时 `cpu_temp=-1`、面板显示 `--`。**CPU 风扇转速依赖 CPUID HWMonitor 安装的 `cpuz166` 驱动服务**（按需启动，不运行 GUI）；该服务不存在或芯片不是已适配的 Nuvoton NCT6796D（或风扇通道不可用）时 `cpu_fan_rpm=-1`、面板显示 `--`。CPU 功耗依赖 Energy Meter RAPL（部分 CPU/虚拟机不支持）。`--push` 每包约 800 字节、无 ACK/重传；NAS 接收端超过 5 秒未收包会把整块 Feather 面板切成「设备已丢失连接」，重连后自动恢复。
 - GPU 数据依赖 Windows 10 起的 GPU 性能计数器；个别精简系统、虚拟机或老旧驱动上不可用时，显卡卡片会显示型号或降级为 0% / “显存 —”，其余指标不受影响。
 - 仅展示**固定磁盘**分区，最多 3 个；U 盘、光驱、网络映射盘不会出现。
 - 多显卡环境不做逐卡拆分：GPU 利用率显示所有适配器中最忙的引擎，显存显示已用专用显存最大的适配器。
@@ -162,14 +163,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\make_preview.ps1
 
 ```text
 feather-monitor/
-├─ dist/FeatherMonitor.exe      # 可直接运行的成品（147 KB）
+├─ dist/FeatherMonitor.exe      # 可直接运行的成品（149 KB）
 ├─ preview.png                  # 展示横幅
 ├─ src/
 │  ├─ main.c                    # 窗口、分层渲染上屏、托盘、菜单、配置、CLI
 │  ├─ monitor.c / monitor.h     # CPU / GPU / 内存 / 网络 / 磁盘 / 分区 / 自身占用采集
 │  ├─ render.c / render.h       # GDI+ 布局与绘制、静态底图缓存、PNG 导出
 │  ├─ layout.c / layout.h       # 完整 / 精简布局与按钮命中区域
-│  ├─ telemetry.c / telemetry.h  # --push：UDP 遥测、实际频率、CPU 温度、GPU 超时查询
+│  ├─ telemetry.c / telemetry.h  # --push：UDP 遥测、实际频率、CPU 温度/风扇、GPU 超时查询
 │  ├─ resource.h / app.rc       # 图标与版本信息资源
 ├─ assets/
 │  ├─ feather.ico               # 多尺寸应用与托盘图标

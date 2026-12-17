@@ -435,7 +435,7 @@ class PcFeed:
             "gpu_name": "NVIDIA GeForce GTX 1650",
             "gpu_util": 36.0, "gpu_mem_used": 1496350720, "gpu_mem_total": 4294967296,
             "gpu_temp": 42.0, "gpu_power": 26.5, "gpu_clock": 1245,
-            "cpu_temp": 56.0,
+            "cpu_temp": 56.0, "cpu_fan_rpm": 2667,
             "mem_pct": 42.4, "mem_total": 34181566464, "mem_used": 14494814208, "mem_avail": 19686752256,
             "net_name": "以太网 2", "net_down": 4800000.0, "net_up": 520000.0,
             "disk_read": 120000.0, "disk_write": 80000.0, "disk_active": 3.0,
@@ -1460,11 +1460,11 @@ class Display:
         subcard(cd, F_PWR)
         sub_title(cd, sx + 18, sy + 22, AMBER, "CPU 实时", "CLOCK / TEMP / POWER")
         for dx in (sx + 148, sx + 278):
-            cd.line((dx, sy + 48, dx, sy + 128), fill=(28, 44, 82), width=1)
+            cd.line((dx, sy + 44, dx, sy + 108), fill=(28, 44, 82), width=1)
         for cxi, lab in ((sx + 83, "CPU 频率"), (sx + 213, "CPU 温度"), (sx + 343, "CPU 封装功耗")):
             zh(cd, (cxi, sy + 56), lab, 13, (150, 168, 200), anchor="mm")
-        for cxi, note in ((sx + 83, "当前平均"), (sx + 213, "实际读数"), (sx + 343, "RAPL 封装")):
-            zh(cd, (cxi, sy + 124), note, 11, FAINT, anchor="mm")
+        cd.line((sx + 18, sy + 112, sx + sw - 18, sy + 112), fill=(28, 44, 82), width=1)
+        zh(cd, (sx + 18, sy + 126), "CPU 风扇", 14, (166, 184, 214), anchor="lm")
 
         # GPU card
         sx, sy, sw, sh = F_GPU
@@ -1998,6 +1998,12 @@ class Display:
             metric(sx + 343, f"{pw:.1f}", "W", (255, 236, 190))
         else:
             metric(sx + 343, "--", "", FAINT)
+        fan = num("cpu_fan_rpm")
+        if fan is not None and fan >= 0:
+            fan_txt, fcol = f"{int(round(fan))} RPM", (238, 248, 255)
+        else:
+            fan_txt, fcol = "-- RPM", FAINT
+        d.text((sx + sw - 18, sy + 126), fan_txt, font=F("num", 18), fill=fcol, anchor="rm")
 
         # ---- GPU ----
         sx, sy, sw, shh = F_GPU
