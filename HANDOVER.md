@@ -25,7 +25,7 @@
 | NAS 服务 | `nas-dashboard` / `fb-stream` 均 active；UDP 8091 监听；journal 无异常；进程约 80% 单逻辑核（60fps 全屏 Pillow 渲染），属原有水平 |
 | NAS 备份 | `/opt/nas-dashboard/dashboard.py.bak`（最初 NAS 本地面板，65,989 B）；`dashboard.py.bak_feather_v1`（18:07 旧 Feather 版，94,023 B） |
 | 预览/截图 | `nas-dashboard/preview.png`、`nas-dashboard/work/nas_now.jpg` 已替换为最终版；旧临时图已删除 |
-| 源码仓库 | 项目根 `<PROJECT_ROOT>` 已 `git init` 并提交（便携 MinGit 2.56.1，见 `git log`） |
+| 源码仓库 | 项目根 `<PROJECT_ROOT>` 已 `git init` 并推送公开仓库：<https://github.com/Woaikk159/nas-dashboard-feather>（`main`，便携 MinGit 2.56.1） |
 
 ## 3. 本轮改动的文件
 
