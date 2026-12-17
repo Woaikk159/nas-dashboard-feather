@@ -43,22 +43,64 @@ NAS: Stats()                  ──► 右侧 NAS 卡片
 | 内存 / 网络 / 磁盘 / 分区 | Win32 / PDH / IP Helper；详见 [feather-monitor/README.md](feather-monitor/README.md) |
 | NAS 整机功耗（估算） | NAS 无整机功耗传感器；`RAPL CPU 封装 + NAS_BASE_POWER_W`（默认 30 W，环境变量可改），当前约 **≈39 W**，界面标注“估算” |
 
-## 部署（简短版）
+## 部署
 
-Windows（MinGW 构建）：
+### 1. NAS 端（root）
+
+前置：fnOS / Debian 12、systemd、`/dev/fb0` 与 `/dev/tty1`、Python 3 + numpy + Pillow、字体 DejaVu Sans / Hack / Noto Sans CJK。
+默认画布固定为 1920×1080（`dashboard.py` 顶部的 `W, H`）。把以下命令里的 `<NAS_IP>` 换成你自己的 NAS 局域网 IP。
+
+```bash
+sudo apt-get update
+sudo apt-get install -y python3-pil python3-numpy fonts-dejavu-core fonts-hack fonts-noto-cjk
+
+sudo mkdir -p /opt/nas-dashboard
+sudo cp nas-dashboard/dashboard.py nas-dashboard/fb_stream.py nas-dashboard/reset_tty.py /opt/nas-dashboard/
+sudo cp nas-dashboard/nas-dashboard.service nas-dashboard/fb-stream.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now nas-dashboard fb-stream
+```
+
+- `nas-dashboard` 直接写 `/dev/fb0`（tty1，60 fps）；`fb-stream` 是**可选**的只读网页镜像，监听 8090。
+- 看日志：`journalctl -u nas-dashboard -f`；网页镜像：`http://<NAS_IP>:8090/`（`/snapshot.jpg` 单帧、`/stats` JSON）。不要把 8090 或 8091 暴露到公网。
+- 分辨率不同：改 `dashboard.py` 顶部的 `W, H`；UDP 端口冲突：给服务加环境变量 `FEATHER_UDP_PORT`（PC 端 `--push` 端口同步改）。
+- 手动生成预览/抓当前画面（不动 tty）：`sudo python3 /opt/nas-dashboard/dashboard.py --preview /tmp/preview.png`、`sudo python3 /opt/nas-dashboard/dashboard.py --capture /tmp/live.png`。
+
+### 2. Windows 端
+
+仓库里已有构建好的 `feather-monitor/dist/FeatherMonitor.exe`（150,528 字节，Windows 10/11 x64）。需要重新编译时：
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File feather-monitor\build.ps1
-# 推荐用「任务计划程序」的登录任务以最高权限运行（读 CPU 温度需要），进程自身是 BELOW_NORMAL 调度优先级
+```
+
+编译环境：MinGW-w64 GCC/windres（README 实测 GCC 16.2）+ PowerShell 5.1。运行推送端：
+
+```powershell
 feather-monitor\dist\FeatherMonitor.exe --push <NAS_IP>:8091
 ```
 
-NAS（root）：
+**CPU 温度需要管理员权限**（通过已安装的 Intel XTU 驱动 `iocbios2` 读 CPU 数字温度传感器）；推荐用任务计划程序的登录任务启动。用**以管理员身份运行**的 PowerShell 执行（路径按实际位置改）：
 
-```bash
-# 把 dashboard.py / fb_stream.py 等放到 /opt/nas-dashboard，并安装 nas-dashboard.service、fb-stream.service
-systemctl enable --now nas-dashboard fb-stream
+```powershell
+$exe = (Resolve-Path .\feather-monitor\dist\FeatherMonitor.exe).Path
+$act = New-ScheduledTaskAction -Execute $exe -Argument '--push <NAS_IP>:8091'
+$trg = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+$pr  = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Highest
+Register-ScheduledTask -TaskName FeatherPush -Action $act -Trigger $trg -Principal $pr -Force
+Start-ScheduledTask -TaskName FeatherPush
 ```
+
+`RunLevel Highest` 是读传感器用的权限；程序自己会把 CPU 调度优先级设为 `BELOW_NORMAL_PRIORITY_CLASS`。
+如果不用任务计划，直接在管理员终端运行 `.\feather-monitor\dist\FeatherMonitor.exe --push <NAS_IP>:8091` 也可以；普通权限下仍能推其他遥测，CPU 温度显示 `--`。
+没有 NVIDIA 显卡会自动跳过 `nvidia-smi`（GPU 温度/功耗显示 `--`）；没装 Intel XTU 同理 CPU 温度 `--`。
+
+### 3. 验证
+
+1. `systemctl is-active nas-dashboard fb-stream` 应输出两行 `active`。
+2. 在 Windows 启动 push，等 2–3 秒；NAS 屏幕左侧应显示 `LIVE`、主机名和 CPU 温度/频率/CPU 功耗。
+3. 关掉 Windows 上的 FeatherMonitor 超过 5 秒，整块左侧应变成「设备已丢失连接」；再启动推送应自动恢复。
+4. `curl http://<NAS_IP>:8090/stats` 看镜像状态。
 
 SSH 辅助脚本不再保存地址或密码：设置 `NAS_HOST`、`NAS_USER`（默认 `a`）与 `NAS_SSH_PASSWORD` 环境变量后使用；详见 [nas-dashboard/work/README.md](nas-dashboard/work/README.md)。
 
