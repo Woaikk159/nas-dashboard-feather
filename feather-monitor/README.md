@@ -106,7 +106,7 @@ dist\FeatherMonitor.exe --push <NAS_IP>:8091
 | CPU 封装/核心功耗（--push） | PDH `\Energy Meter(*)\Power`：`RAPL_Package0_PKG` → `pwr_cpu`、`RAPL_Package0_PP0` → `pwr_cpu_core`（mW→W） |
 | 实际 CPU 温度（--push） | 通过已安装的 Intel XTU 驱动 `\\.\iocbios2` 的 MSR 接口读 `0x1A2`（TjMax）与 `0x1B1`（package digital readout）；公式 `TjMax - ((raw>>16)&0x7F)`；需要提权并启用 `SeSystemEnvironmentPrivilege`。不可用时发 `-1`，面板显示 `--` |
 | CPU 风扇转速（--push） | 通过已安装的 CPUID HWMonitor 驱动服务 `cpuz166` 读 Nuvoton NCT6796D Super-I/O HWM：SIO ID `0xD42A`（NCT6796D），HWM 基址 = SIO `0x60/0x61` + 5；bank 4 的 `0x4C2/0x4C3` 为 CPUFANIN（直接 RPM）。只读，不需要运行 HWMonitor；服务/芯片不可用发 `-1` |
-| 主板/ACPI 温度（--push） | PDH `\Thermal Zone Information(*)\Temperature`（约 27.9°C；是 ACPI 区域温度，**不是 CPU 温度**） |
+| 主板温度 `temp_board`（--push） | 优先 Nuvoton NCT6796D Super-I/O 的 **SYSTIN**（HWM 寄存器 `0x27`，source 1，实测 42–43°C）；读不到时退回 PDH `\Thermal Zone Information(*)\Temperature`（ACPI 区温约 27.9°C，**不是 CPU 温度且可能长期不变**） |
 | GPU 温度/功耗/频率（--push） | 隐藏调用 `nvidia-smi.exe --query-gpu=...`（约 60–100 ms/次，非阻塞读超时 1000 ms × 2 次；失败缓存最近成功值 15 秒）；取不到时退回 PDH/注册表，温度/频率/功耗显示 `--` |
 
 所有计算都在本机完成，不记录日志、不读取进程名或窗口标题。桌面界面不发网络请求；`--push` 仅向命令行指定的 UDP 地址每秒发送一包明文遥测，不访问其他网络。

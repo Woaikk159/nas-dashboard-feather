@@ -20,8 +20,8 @@
 | PC 推送进程 | PID **42836**（19:22:55 启动；每次推送后回收工作集，实测 WS≈184 KB、Private≈5.3 MB、2 线程/211 句柄） |
 | PC 自启 | 计划任务 **FeatherPush**：当前登录用户登录触发，InteractiveToken，`RunLevel=HighestAvailable`，`ExecutionTimeLimit=PT0S`，`MultipleInstancesPolicy=IgnoreNew`，动作 `...\dist\FeatherMonitor.exe --push <NAS_IP>:8091`。**HKCU\...\Run\FeatherPush 已删除**，避免重复启动 |
 | 进程 CPU 调度优先级 | `BELOW_NORMAL_PRIORITY_CLASS`（最高权限只是读取温度所需令牌，不是调度优先级） |
-| PC exe | `feather-monitor\dist\FeatherMonitor.exe`，152,576 字节，SHA-256 `1F9EFA6AEA7C6215DA7EED0F5CD730EA11B021D7FCD1C5EB213AD7473C86B52C` |
-| NAS dashboard | `/opt/nas-dashboard/dashboard.py`，97,239 字节，MD5 `66062d207788c92f297619c4b3f142cc`（本地与 NAS 一致） |
+| PC exe | `feather-monitor\dist\FeatherMonitor.exe`，152,576 字节，SHA-256 `5DAABCF7047933AC50FE8D0AB0BD307096FD3CFBB5567CF1EAE02DA92256B454` |
+| NAS dashboard | `/opt/nas-dashboard/dashboard.py`，97,239 字节，MD5 `98a417771845e0c13260bfb6545e5ca1`（本地与 NAS 一致） |
 | NAS 服务 | `nas-dashboard` / `fb-stream` 均 active；UDP 8091 监听；journal 无异常；进程约 80% 单逻辑核（60fps 全屏 Pillow 渲染），属原有水平 |
 | NAS 备份 | `/opt/nas-dashboard/dashboard.py.bak`（最初 NAS 本地面板，65,989 B）；`dashboard.py.bak_feather_v1`（18:07 旧 Feather 版，94,023 B） |
 | 预览/截图 | `nas-dashboard/preview.png`、`nas-dashboard/work/nas_now.jpg` 已替换为最终版；旧临时图已删除 |
@@ -62,7 +62,7 @@ NAS 端（`nas-dashboard/dashboard.py`）：
 | CPU 风扇转速 `cpu_fan_rpm` | CPUID HWMonitor 驱动服务 `cpuz166` → `\\.\CPUZ166` IOCTL 端口 I/O → Nuvoton NCT6796D (SIO ID `0xD42A`) HWM I/O 基址 `0xA25` → bank 4 `0x4C2/0x4C3`（fan2/CPUFANIN，直接 RPM）；缺失 `-1` → `--` |
 | CPU 功耗 `pwr_cpu` / `pwr_cpu_core` | PDH `\Energy Meter(*)\Power`：`RAPL_Package0_PKG` / `RAPL_Package0_PP0`，mW→W；实测空闲约 70–100 W，随负载变化 |
 | GPU 温度/功耗/频率/利用率 | `nvidia-smi.exe --query-gpu=...` 隐藏调用（约 60–100 ms/次，非阻塞 1000 ms×2 尝试；15 s 缓存）；显存总量/利用率可回退 PDH |
-| 主板 `temp_board` | PDH `\Thermal Zone Information(*)\Temperature`（27.9°C 左右；ACPI 区温，不是 CPU 温度） |
+| 主板 `temp_board` | 优先 Nuvoton NCT6796D **SYSTIN**（HWM `0x27`，source 1，实测 42–43°C 且会变）；读不到退回 PDH `\Thermal Zone Information(*)\Temperature`（ACPI 区温约 27.9°C，不是 CPU 温度，常不变） |
 | NAS 整机功耗 | 无硬件传感器；`CPU封装(package) + NAS_BASE_POWER_W` 估算（默认 30 W，环境变量可改；当前 ≈39 W，注明“估算”） |
 
 阈值/行为：`age<5s` 判在线；离线时整块 Feather 变断连界面；重连自动恢复 LIVE；UDP 明文、无鉴权、无 ACK，只用于可信局域网。
@@ -73,7 +73,8 @@ NAS 端（`nas-dashboard/dashboard.py`）：
 - CPU 温度实测：待机 52–61°C；20 线程 CPU 烤机 12–19 s 升到 65–73°C，卸载后回落；与负载对应。
 - 新 exe 提权实测 UDP 包含 `cpu_temp` 字段；GPU 数据完整（NVIDIA GTX 1650 / 38.5–40°C / 1065–1275MHz / 24–28W）。
 - CPU 风扇实测：HWMonitor 一次性探针显示 SYSFANIN≈1804、CPUFANIN≈2842 RPM；FeatherMonitor 自己读 NCT6796D 得到 fan0≈1814（SYS）、fan1≈2606–2667（CPU），NAS 左侧 `CPU 风扇 2606 RPM` 实测显示正常。探测后 HWMonitor 已关闭，未常驻。
-- 最终截屏 19:29:52：`4283 MHz / 53.0°C / 99.6 W`；GPU 40.0°C 1275MHz 28.6W；右侧 NAS 整机功耗（估算）`≈ 39 W`；左右无重叠（`nas-dashboard/work/nas_now.jpg`）。
+- 主板温度实测：原 PDH ACPI Thermal Zone TZ00 为 27.9°C 长期不变；改用 NCT6796D SYSTIN（0x27，source 1）后读数为 42–43°C 且随环境变化，NAS 最新截屏的「主板」显示 42.0°C。原 ACPI 只作读不到时的兜底。
+- 最终截屏（10:34）：`3307 MHz / 51.0°C / 66.1 W / 风扇 2495 RPM / 主板 42.0°C`；GPU 37.0°C 1095MHz 26.5W；右侧 NAS 整机功耗（估算）`≈ 39 W`；左右无重叠（`nas-dashboard/work/nas_now.jpg`）。
 - 动画修复实测（anim-diag 30Hz 抓帧）：PC 网络图从每 0.5 s 左右 ±2–3px 对拉 → 只向左连续滚动（5 帧 +1px 99/100，15 帧 +2px 95/100，30 帧 +4px 90/100）；CPU 环单帧最大跳变 4.17%→0.57%；线程条最大跳变 78px→22px；帧率约 60fps。
 - 顶部光带实测：fb-stream 12fps 抓帧，亮点从 x≈630 连续走到原图 x≈1875（x>660 的帧 52/54，x>1800 的帧 3/54 后回卷），修复前仅到 652。
 - 断连实测：停止任务 7 秒后抓屏 `offline_test2.png`：整块面板显示「设备已丢失连接」，无旧数据；重新 Run 任务 5 秒后 `recovered.png` 恢复 LIVE 与实时读数。

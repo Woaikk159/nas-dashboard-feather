@@ -293,6 +293,7 @@ typedef struct { DWORD port; DWORD val; } Cpio;
 static HANDLE g_cpuz = INVALID_HANDLE_VALUE;
 static WORD g_fan_base = 0;
 static BOOL g_fan_ok = FALSE;
+static int nct_read_byte(WORD base, WORD reg);
 
 static BOOL cz_outb(WORD port, BYTE val)
 {
@@ -362,6 +363,13 @@ static int nct_read_byte(WORD base, WORD reg)
     cz_outb(base + 1, (BYTE)(reg >> 8));
     cz_outb(base, (BYTE)(reg & 0xFF));
     return cz_inb(base + 1);
+}
+static double read_board_temp_c(void)
+{
+    if (!g_fan_ok || g_cpuz == INVALID_HANDLE_VALUE) return -1.0;
+    int v = nct_read_byte(g_fan_base, 0x27);   /* NCT6796D SYSTIN (source 1) */
+    if (v < 0 || v >= 128) return -1.0;
+    return (double)v;
 }
 static int read_cpu_fan_rpm(void)
 {
@@ -670,6 +678,8 @@ BOOL fm_telemetry_send(FmTelemetry *t, const FmSnapshot *s)
     if (cpu_mhz <= 0.0) cpu_mhz = s->cpu_mhz;
     double cpu_temp = read_cpu_temp_c(t);
     int cpu_fan_rpm = read_cpu_fan_rpm();
+    double board_super = read_board_temp_c();
+    if (board_super >= 0.0) board_c = board_super;
 
     NvData nv;
     ZeroMemory(&nv, sizeof(nv));

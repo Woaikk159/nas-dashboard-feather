@@ -40,6 +40,7 @@ NAS: Stats()                  ──► 右侧 NAS 卡片
 | CPU 温度 | 通过已安装的 Intel XTU 驱动 `\\.\iocbios2` 读 MSR `0x1A2`/`0x1B1` 的真实 package DTS 温度；需要管理员令牌 + `SeSystemEnvironmentPrivilege`；不可用时 `--` |
 | CPU 功耗 | PDH `\Energy Meter(*)\Power` 的 RAPL Package0 PKG / PP0 |
 | CPU 风扇转速 | 已安装的 CPUID HWMonitor 驱动服务 `cpuz166` 提供 I/O 端口访问；读 Nuvoton NCT6796D（SIO ID `0xD42A`）Super-I/O HWM 的 bank 4 `0x4C2/0x4C3`（fan2 = CPUFANIN，直接 RPM）。不运行 HWMonitor 界面；驱动服务或芯片不可用时显示 `--` |
+| 主板温度 | 同一 Nuvoton NCT6796D Super-I/O 的 **SYSTIN**（HWM 寄存器 `0x27`，source 1；实测 42–43°C 且会变化）；不可用时退回 PDH ACPI Thermal Zone（约 28°C，非主板专用传感器，可能长期不变） |
 | GPU 温度/功耗/频率 | `nvidia-smi.exe` 隐藏查询（非阻塞 1000 ms 超时 × 2，失败冷却 5 秒、最近成功值缓存 15 秒） |
 | 内存 / 网络 / 磁盘 / 分区 | Win32 / PDH / IP Helper；详见 [feather-monitor/README.md](feather-monitor/README.md) |
 | NAS 整机功耗（估算） | NAS 无整机功耗传感器；`RAPL CPU 封装 + NAS_BASE_POWER_W`（默认 30 W，环境变量可改），当前约 **≈39 W**，界面标注“估算” |

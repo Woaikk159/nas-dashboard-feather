@@ -443,7 +443,7 @@ class PcFeed:
                 {"l": "C", "label": "系统盘", "used": 90000000000.0, "total": 429500000000.0},
                 {"l": "D", "label": "本地磁盘", "used": 52865167360.0, "total": 594400000000.0},
             ],
-            "pwr_cpu": 102.8, "pwr_cpu_core": 96.0, "temp_board": 27.9,
+            "pwr_cpu": 102.8, "pwr_cpu_core": 96.0, "temp_board": 42.0,
         }
         self.recv_t = time.monotonic()
         cpu, rx, tx = [], [], []
