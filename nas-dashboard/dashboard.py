@@ -1653,17 +1653,17 @@ class Display:
         x, y, w, h = C1
         tm = st.tm
         ty = y + 62
-        hcx, hcy = x + w // 2 - 10, y + 180
+        hcx, hcy = x + w // 2, y + 98
         for k, (rad, spd, seg, col_k, alpha) in enumerate(
-            ((84, 18.0, 120, CYAN, 0.24), (95, -26.0, 70, VIOLET, 0.22), (106, 12.0, 150, CYAN, 0.15))
+            ((52, 18.0, 120, CYAN, 0.24), (62, -26.0, 70, VIOLET, 0.22), (72, 12.0, 150, CYAN, 0.15))
         ):
             a0 = (t * spd + k * 40.0) % 360.0
             d.arc((hcx - rad, hcy - rad, hcx + rad, hcy + rad), a0, a0 + seg, fill=mix(CARD, col_k, alpha), width=2)
         for k in range(12):
             a = math.radians(k * 30.0 + t * 7.0)
             ca, sa = math.cos(a), math.sin(a)
-            d.line((hcx + 108 * ca, hcy + 108 * sa, hcx + 112 * ca, hcy + 112 * sa), fill=mix(CARD, CYAN, 0.22), width=1)
-        paste_glow(img, x + w // 2 - 16, ty + 44, 150, (26, 84, 150), 0.36 + 0.05 * math.sin(t * 2.0))
+            d.line((hcx + 74 * ca, hcy + 74 * sa, hcx + 78 * ca, hcy + 78 * sa), fill=mix(CARD, CYAN, 0.22), width=1)
+        paste_glow(img, hcx, ty + 44, 118, (26, 84, 150), 0.36 + 0.05 * math.sin(t * 2.0))
         f = F("num", 74)
         blink = (time.time() % 1.0) < 0.55
         colon_main = (150, 214, 255) if blink else (44, 74, 128)
