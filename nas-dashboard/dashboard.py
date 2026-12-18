@@ -1312,9 +1312,6 @@ class Display:
         card_accents(cd, C1, CYAN)
         card_title(cd, C1, CYAN, "当前时间")
         cd.text((x + w - 28, y + 37), "LOCAL TIME", font=F("mono", 15), fill=FAINT, anchor="rm")
-        tm = st.tm
-        wd = ("星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日")[tm.tm_wday]
-        zh(cd, (x + 30, y + 180), f"{tm.tm_year}年{tm.tm_mon}月{tm.tm_mday}日   {wd}", 27, (206, 218, 236))
         bx0, by0, bw = x + 30, y + h - 22, w - 60
         cd.rounded_rectangle((bx0, by0, bx0 + bw, by0 + 4), radius=2, fill=(22, 34, 68))
 
@@ -1653,17 +1650,17 @@ class Display:
         x, y, w, h = C1
         tm = st.tm
         ty = y + 62
-        hcx, hcy = x + w // 2, y + 98
+        hcx, hcy = x + w // 2, y + 150
         for k, (rad, spd, seg, col_k, alpha) in enumerate(
-            ((52, 18.0, 120, CYAN, 0.24), (62, -26.0, 70, VIOLET, 0.22), (72, 12.0, 150, CYAN, 0.15))
+            ((92, 18.0, 120, CYAN, 0.24), (106, -26.0, 70, VIOLET, 0.22), (120, 12.0, 150, CYAN, 0.15))
         ):
             a0 = (t * spd + k * 40.0) % 360.0
             d.arc((hcx - rad, hcy - rad, hcx + rad, hcy + rad), a0, a0 + seg, fill=mix(CARD, col_k, alpha), width=2)
         for k in range(12):
             a = math.radians(k * 30.0 + t * 7.0)
             ca, sa = math.cos(a), math.sin(a)
-            d.line((hcx + 74 * ca, hcy + 74 * sa, hcx + 78 * ca, hcy + 78 * sa), fill=mix(CARD, CYAN, 0.22), width=1)
-        paste_glow(img, hcx, ty + 44, 118, (26, 84, 150), 0.36 + 0.05 * math.sin(t * 2.0))
+            d.line((hcx + 124 * ca, hcy + 124 * sa, hcx + 128 * ca, hcy + 128 * sa), fill=mix(CARD, CYAN, 0.22), width=1)
+        paste_glow(img, hcx, hcy, 150, (26, 84, 150), 0.36 + 0.05 * math.sin(t * 2.0))
         f = F("num", 74)
         blink = (time.time() % 1.0) < 0.55
         colon_main = (150, 214, 255) if blink else (44, 74, 128)
@@ -1679,6 +1676,9 @@ class Display:
                     cx2 += d.textlength(part, font=f)
 
         draw_time(0, (240, 249, 255), colon_main)
+        tm = st.tm
+        wd = ("星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日")[tm.tm_wday]
+        zh(d, (x + 30, y + 180), f"{tm.tm_year}年{tm.tm_mon}月{tm.tm_mday}日   {wd}", 27, (206, 218, 236))
 
         up = st.uptime_s
         days, rem = divmod(int(up), 86400)
